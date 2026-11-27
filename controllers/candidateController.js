@@ -141,22 +141,29 @@ const updateCandidate = async (req, res) => {
             }
         });
 
-        const wasApproved = candidate.kycStatus === 'approved';
+        const wasApproved = (candidate.kycStatus || '').toLowerCase() === 'approved';
+        const cleanKyc = (updateData.kycStatus || '').toLowerCase();
         
-        if (updateData.kycStatus === 'approved') {
+        if (cleanKyc === 'approved') {
+            updateData.kycStatus = 'approved';
             updateData['profileVerification.status'] = 'approved';
             updateData['profileVerification.canApplyForJobs'] = true;
             updateData['profileVerification.approvalDate'] = new Date();
-        } else if (updateData.kycStatus === 'rejected') {
+        } else if (cleanKyc === 'rejected') {
+            updateData.kycStatus = 'rejected';
             updateData['profileVerification.status'] = 'rejected';
             updateData['profileVerification.canApplyForJobs'] = false;
             updateData['profileVerification.rejectionDate'] = new Date();
+        } else if (cleanKyc === 'pending') {
+            updateData.kycStatus = 'pending';
+            updateData['profileVerification.status'] = 'pending_approval';
+            updateData['profileVerification.canApplyForJobs'] = false;
         }
         
         const updatedCandidate = await Candidate.findByIdAndUpdate(req.params.id, updateData, { new: true });
         
         // Send notification if KYC status changed to approved
-        if (!wasApproved && updateData.kycStatus === 'approved') {
+        if (!wasApproved && cleanKyc === 'approved') {
             const notificationController = require('./notificationController');
             notificationController.sendNotificationToUser({
                 userId: updatedCandidate._id,
@@ -385,29 +392,33 @@ const toggleCandidateStatus = async (req, res) => {
     try {
         const { type, value } = req.body;
         const update = {};
+        const cleanVal = (value || '').toLowerCase();
         if (type === 'kyc') {
-            update.kycStatus = value;
-            if (value === 'approved') {
+            update.kycStatus = cleanVal;
+            if (cleanVal === 'approved') {
                 update['profileVerification.status'] = 'approved';
                 update['profileVerification.canApplyForJobs'] = true;
                 update['profileVerification.approvalDate'] = new Date();
-            } else if (value === 'rejected') {
+            } else if (cleanVal === 'rejected') {
                 update['profileVerification.status'] = 'rejected';
                 update['profileVerification.canApplyForJobs'] = false;
                 update['profileVerification.rejectionDate'] = new Date();
+            } else if (cleanVal === 'pending') {
+                update['profileVerification.status'] = 'pending_approval';
+                update['profileVerification.canApplyForJobs'] = false;
             }
         }
-        else if (type === 'profile') update.profileStatus = value;
+        else if (type === 'profile') update.profileStatus = cleanVal;
         
         const candidateBefore = await Candidate.findById(req.params.id);
         if (!candidateBefore) return res.status(404).json({ success: false, message: 'Candidate not found' });
         
-        const wasApproved = candidateBefore.kycStatus === 'approved';
+        const wasApproved = (candidateBefore.kycStatus || '').toLowerCase() === 'approved';
         
         const candidate = await Candidate.findByIdAndUpdate(req.params.id, update, { new: true });
         
         // Trigger notification if KYC status changed to approved
-        if (type === 'kyc' && !wasApproved && value === 'approved') {
+        if (type === 'kyc' && !wasApproved && cleanVal === 'approved') {
             if (candidate && candidate.phone) {
                 const User = require('../models/User');
                 const last10 = candidate.phone.replace(/\D/g, '').slice(-10);
