@@ -1105,6 +1105,70 @@ const generateResumeHtml = async (req, res) => {
     }
 };
 
+/**
+ * @desc    Send push notification to candidate(s) (Single or Bulk)
+ * @route   POST /api/candidates/send-notification or POST /api/candidates/:id/send-notification
+ */
+const sendCandidateNotification = async (req, res) => {
+    try {
+        const { candidateId, candidateIds, title, message, actionUrl } = req.body;
+        const targetId = req.params.id || candidateId;
+
+        let ids = [];
+        if (Array.isArray(candidateIds) && candidateIds.length > 0) {
+            ids = candidateIds.map(id => String(id).trim()).filter(Boolean);
+        } else if (targetId) {
+            ids = [String(targetId).trim()];
+        }
+
+        if (!ids.length) {
+            return res.status(400).json({ success: false, message: 'Please select at least one candidate.' });
+        }
+
+        if (!title || !title.trim()) {
+            return res.status(400).json({ success: false, message: 'Notification title is required.' });
+        }
+
+        if (!message || !message.trim()) {
+            return res.status(400).json({ success: false, message: 'Notification message is required.' });
+        }
+
+        const candidates = await Candidate.find({ _id: { $in: ids } }).select('_id name phone fcmToken createdBy');
+        if (!candidates.length) {
+            return res.status(404).json({ success: false, message: 'No matching candidates found.' });
+        }
+
+        const notificationController = require('./notificationController');
+        let sentCount = 0;
+
+        for (const cand of candidates) {
+            try {
+                await notificationController.sendNotificationToUser({
+                    userId: cand._id,
+                    userModel: 'Candidate',
+                    title: title.trim(),
+                    message: message.trim(),
+                    type: 'profile_completion',
+                    actionUrl: actionUrl || '/profile',
+                    phone: cand.phone
+                });
+                sentCount++;
+            } catch (err) {
+                console.error(`Failed to send notification to candidate ${cand._id}:`, err);
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Notification successfully sent to ${sentCount} cook/candidate(s).`,
+            count: sentCount
+        });
+    } catch (error) {
+        console.error('Error sending candidate notification:', error);
+        return res.status(500).json({ success: false, message: error.message || 'Server error while sending notification.' });
+    }
+};
+
 module.exports = { 
     createCandidate, 
     getCandidates, 
@@ -1115,5 +1179,6 @@ module.exports = {
     getApplications,
     getCandidateMe,
     updateCandidateMe,
-    generateResumeHtml
+    generateResumeHtml,
+    sendCandidateNotification
 };

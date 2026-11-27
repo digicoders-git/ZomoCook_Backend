@@ -10,7 +10,8 @@ const {
     getApplications,
     getCandidateMe,
     updateCandidateMe,
-    generateResumeHtml
+    generateResumeHtml,
+    sendCandidateNotification
 } = require('../controllers/candidateController');
 const { protect } = require('../middleware/authMiddleware');
 const multer = require('multer');
@@ -49,6 +50,10 @@ router.get('/:id/resume-cv', generateResumeHtml);
 router.route('/me')
     .get(protect, getCandidateMe)
     .put(protect, cpUpload, updateCandidateMe);
+
+// Send Push Notification to Candidate(s) (Single or Bulk)
+router.post('/send-notification', protect, sendCandidateNotification);
+router.post('/:id/send-notification', protect, sendCandidateNotification);
 
 router.route('/:id')
     .get(protect, getCandidate)
