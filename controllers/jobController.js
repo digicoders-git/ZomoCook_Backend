@@ -1737,25 +1737,43 @@ const createCommercialWebJob = async (req, res) => {
         // Determine if this is a Party Chef booking
         const isParty = req.body.bookingType === 'party' || 
                         req.body.jobCategory === 'party' || 
+                        req.body.category === 'party' ||
                         req.body.hiringType === 'Chef for Party' || 
                         (req.body.hiringType && req.body.hiringType.toLowerCase().includes('party')) ||
                         (req.body.partyRequirement && Object.keys(req.body.partyRequirement).length > 0) ||
                         (req.body.eventDates && req.body.eventDates.length > 0);
 
         // Determine if this is a Daily Basis Staff booking
-        const isDaily = req.body.jobCategory === 'daily' || 
+        const isDaily = !isParty && (
+                        req.body.jobCategory === 'daily' || 
                         req.body.category === 'daily' || 
                         req.body.bookingType === 'daily' ||
                         req.body.hiringType === 'Daily Basis Staff' || 
-                        (req.body.hiringType && req.body.hiringType.toLowerCase().includes('daily'));
+                        (req.body.hiringType && req.body.hiringType.toLowerCase().includes('daily'))
+        );
+
+        // Determine if this is a Domestic Home Cook booking
+        const isDomestic = !isParty && !isDaily && (
+                        req.body.jobCategory === 'home' ||
+                        req.body.jobCategory === 'domestic' ||
+                        req.body.category === 'home' ||
+                        req.body.category === 'domestic' ||
+                        req.body.hiringPurpose === 'domestic' ||
+                        req.body.hiringType === 'Domestic Home Cook' ||
+                        (req.body.hiringType && req.body.hiringType.toLowerCase().includes('domestic')) ||
+                        (req.body.hiringType && req.body.hiringType.toLowerCase().includes('home cook'))
+        );
 
         // Determine category: 'hotel' | 'home' | 'daily' | 'party'
-        let targetCategory = req.body.jobCategory;
-        if (!targetCategory) {
-            if (isParty) targetCategory = 'party';
-            else if (isDaily) targetCategory = 'daily';
-            else if (req.body.category === 'home' || req.body.category === 'domestic') targetCategory = 'home';
-            else targetCategory = 'hotel';
+        let targetCategory = 'hotel';
+        if (isParty) {
+            targetCategory = 'party';
+        } else if (isDaily) {
+            targetCategory = 'daily';
+        } else if (isDomestic) {
+            targetCategory = 'home';
+        } else {
+            targetCategory = 'hotel';
         }
 
         const rawDates = req.body.eventDates || [];
@@ -1888,12 +1906,21 @@ const createCommercialWebJob = async (req, res) => {
                         eDate = d.toISOString().split('T')[0];
                     } catch(e) {}
                 }
+                let rate = 0;
+                if (s.ratePerDay !== undefined && s.ratePerDay !== null) {
+                    const r = Number(String(s.ratePerDay).replace(/[^\d.]/g, ''));
+                    if (!isNaN(r)) rate = r;
+                } else if (isDaily && s.salary) {
+                    const r = Number(String(s.salary).replace(/[^\d.]/g, ''));
+                    if (!isNaN(r)) rate = r;
+                }
+
                 return {
                     role: s.role || s.category || s.staffCategory || 'Staff',
                     genderPref: s.genderPreference || s.genderPref || 'Any Gender',
-                    count: Number(s.count || s.noOfStaff || 1),
-                    ratePerDay: Number(s.ratePerDay || s.salary || 0),
-                    days: days,
+                    count: Number(s.count || s.noOfStaff || 1) || 1,
+                    ratePerDay: rate,
+                    days: days || 1,
                     startDate: sDate,
                     endDate: eDate,
                     startTime: s.startTime || (s.timing ? s.timing.split('–')[0]?.trim() : ''),
@@ -2033,7 +2060,7 @@ const createCommercialWebJob = async (req, res) => {
                 longitude: jobLng,
                 email: email || (customer && customer.email) || (user && user.email) || '',
                 outletName: outletName || '',
-                hiringPurpose: req.body.hiringPurpose ? req.body.hiringPurpose.toLowerCase() : ((req.body.bookingType || '').toLowerCase() === 'commercial' ? 'commercial' : 'domestic'),
+                hiringPurpose: req.body.hiringPurpose ? req.body.hiringPurpose.toLowerCase() : (targetCategory === 'home' ? 'domestic' : (targetCategory === 'hotel' ? 'commercial' : ((req.body.bookingType || '').toLowerCase() === 'commercial' ? 'commercial' : 'domestic'))),
                 bookingType: isParty ? 'party' : (['regular', 'daily'].includes((req.body.bookingType || '').toLowerCase()) ? req.body.bookingType.toLowerCase() : (targetCategory === 'daily' ? 'daily' : 'regular')),
                 overview: jobDesc,
                 responsibilities: `Work as ${item.category || item.role || (isParty ? 'Chef for Party' : 'Staff')} for ${name}.`,
