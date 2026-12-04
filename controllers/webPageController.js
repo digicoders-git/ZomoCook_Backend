@@ -221,6 +221,46 @@ exports.getPublicCmsConfig = async (req, res) => {
 
 exports.getAllPages = async (req, res) => {
   try {
+    // Auto-seed starter pages on first load if collection is empty
+    const totalCount = await WebPage.countDocuments();
+    if (totalCount === 0) {
+      await WebPage.insertMany([
+        {
+          title: 'Hire a Cook in Lucknow',
+          slug: 'hire-cook-in-lucknow',
+          pageType: 'City Page',
+          template: 'City Landing Template',
+          status: 'Published',
+          cityName: 'Lucknow',
+          sections: DEFAULT_TEMPLATES[1]?.data?.sections || [],
+          seo: {
+            metaTitle: 'Hire a Professional Cook in Lucknow | Home Cook Services | ZomoCook',
+            metaDescription: 'Hire verified and experienced home cooks in Lucknow with ZomoCook. Get trained, reliable and background-checked cooks for families and bachelors.',
+            keywords: ['hire cook in lucknow', 'home cook in lucknow', 'cook services lucknow'],
+            indexPage: true,
+            followLinks: true
+          },
+          publishedAt: new Date()
+        },
+        {
+          title: 'Domestic Cook Service',
+          slug: 'domestic-cook-service',
+          pageType: 'Service Page',
+          template: 'Service Page Template',
+          status: 'Published',
+          sections: DEFAULT_TEMPLATES[0]?.data?.sections || [],
+          seo: {
+            metaTitle: 'Domestic Home Cook Service | Verified Cooks | ZomoCook',
+            metaDescription: 'Book verified, background-checked domestic home cooks for daily Indian & multicuisine meals.',
+            keywords: ['domestic cook service', 'home cook', 'zomocook'],
+            indexPage: true,
+            followLinks: true
+          },
+          publishedAt: new Date()
+        }
+      ]);
+    }
+
     const { pageType, status, search } = req.query;
     const query = {};
     if (pageType && pageType !== 'all') query.pageType = pageType;
