@@ -1,10 +1,11 @@
 const mongoose = require('mongoose');
 
+// Reuse existing 'masters' collection so MongoDB Atlas 500-collection limit is not exceeded
 const webCmsItemSchema = new mongoose.Schema({
+  category: { type: String, default: '__cms_web_item__', immutable: true },
   kind: {
     type: String,
     required: true,
-    index: true,
     enum: [
       'menu',
       'header_footer',
@@ -21,6 +22,21 @@ const webCmsItemSchema = new mongoose.Schema({
   status: { type: String, default: 'active' },
   order: { type: Number, default: 0 },
   data: { type: mongoose.Schema.Types.Mixed, default: {} }
-}, { timestamps: true });
+}, {
+  timestamps: true,
+  collection: 'masters'
+});
+
+const injectCategoryFilter = function () {
+  this.where({ category: '__cms_web_item__' });
+};
+
+webCmsItemSchema.pre('find', injectCategoryFilter);
+webCmsItemSchema.pre('findOne', injectCategoryFilter);
+webCmsItemSchema.pre('countDocuments', injectCategoryFilter);
+webCmsItemSchema.pre('findOneAndUpdate', injectCategoryFilter);
+webCmsItemSchema.pre('findOneAndDelete', injectCategoryFilter);
+webCmsItemSchema.pre('updateOne', injectCategoryFilter);
+webCmsItemSchema.pre('deleteOne', injectCategoryFilter);
 
 module.exports = mongoose.model('WebCmsItem', webCmsItemSchema);
