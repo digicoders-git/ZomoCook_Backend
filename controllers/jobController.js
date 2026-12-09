@@ -295,25 +295,7 @@ const createJob = async (req, res) => {
         }
 
         // If coordinates not provided, try geocoding fallback from address + city
-        if ((!jobData.latitude || !jobData.longitude) && (jobData.address || jobData.city)) {
-            try {
-                const queryAddr = `${jobData.address || ''}, ${jobData.city || ''}`.trim();
-                const apiKey = process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyBEss4wpsQ0o9WPBjDgHsSByUzFuo2oSNE';
-                const geoRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(queryAddr)}&key=${apiKey}`);
-                if (geoRes.ok) {
-                    const geoData = await geoRes.json();
-                    if (geoData.status === 'OK' && geoData.results && geoData.results.length > 0) {
-                        const loc = geoData.results[0].geometry?.location;
-                        if (loc && loc.lat && loc.lng) {
-                            jobData.latitude = loc.lat;
-                            jobData.longitude = loc.lng;
-                        }
-                    }
-                }
-            } catch (geoErr) {
-                console.error('[Geocoding Fallback] Error:', geoErr.message);
-            }
-        }
+        // Geocoding done async after job creation — does not block response
 
         // For Party & Daily jobs, ensure salaryRange and salary reflect remaining 75% cook payout
         const isPartyJob = jobData.jobCategory === 'party' || jobData.bookingType === 'party' || (jobData.title && jobData.title.toLowerCase().includes('party')) || Boolean(jobData.partyRequirement);
@@ -2028,26 +2010,6 @@ const createCommercialWebJob = async (req, res) => {
 
             let jobLat = (req.body.latitude !== undefined && req.body.latitude !== null && !isNaN(req.body.latitude)) ? parseFloat(req.body.latitude) : undefined;
             let jobLng = (req.body.longitude !== undefined && req.body.longitude !== null && !isNaN(req.body.longitude)) ? parseFloat(req.body.longitude) : undefined;
-
-            if ((!jobLat || !jobLng) && (address || req.body.venueAddress || req.body.city || city)) {
-                try {
-                    const queryAddr = `${address || req.body.venueAddress || ''}, ${req.body.city || city || 'Lucknow'}`.trim();
-                    const apiKey = process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyBEss4wpsQ0o9WPBjDgHsSByUzFuo2oSNE';
-                    const geoRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(queryAddr)}&key=${apiKey}`);
-                    if (geoRes.ok) {
-                        const geoData = await geoRes.json();
-                        if (geoData.status === 'OK' && geoData.results && geoData.results.length > 0) {
-                            const loc = geoData.results[0].geometry?.location;
-                            if (loc && loc.lat && loc.lng) {
-                                jobLat = loc.lat;
-                                jobLng = loc.lng;
-                            }
-                        }
-                    }
-                } catch (geoErr) {
-                    console.error('[Geocoding Fallback in createCommercialWebJob] Error:', geoErr.message);
-                }
-            }
 
             const newJob = await Job.create({
                 jobCategory: isParty ? 'party' : targetCategory,
