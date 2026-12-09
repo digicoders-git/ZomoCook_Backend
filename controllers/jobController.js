@@ -1735,13 +1735,16 @@ const createCommercialWebJob = async (req, res) => {
         }
 
         // Determine if this is a Party Chef booking
-        const isParty = req.body.bookingType === 'party' || 
+        // NOTE: eventDates alone is NOT enough — commercial forms may also send dates.
+        // Only treat as party if explicitly flagged via bookingType/jobCategory/hiringType OR partyRequirement has content.
+        const hasExplicitPartyFlag = 
+                        req.body.bookingType === 'party' || 
                         req.body.jobCategory === 'party' || 
                         req.body.category === 'party' ||
                         req.body.hiringType === 'Chef for Party' || 
                         (req.body.hiringType && req.body.hiringType.toLowerCase().includes('party')) ||
-                        (req.body.partyRequirement && Object.keys(req.body.partyRequirement).length > 0) ||
-                        (req.body.eventDates && req.body.eventDates.length > 0);
+                        (req.body.partyRequirement && typeof req.body.partyRequirement === 'object' && Object.keys(req.body.partyRequirement).length > 0);
+        const isParty = hasExplicitPartyFlag;
 
         // Determine if this is a Daily Basis Staff booking
         const isDaily = !isParty && (
