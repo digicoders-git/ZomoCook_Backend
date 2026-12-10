@@ -138,6 +138,7 @@ app.use('/api/earnings', require('./routes/earningsRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));
 app.use('/api/menu-items', require('./routes/menuItemRoutes'));
 app.use('/api/web-pages', require('./routes/webPageRoutes'));
+app.use('/api/projects', require('./routes/projectRoutes'));
 app.get('/', (req, res) => {
   res.send('ZomoCook API is running...');
 });
