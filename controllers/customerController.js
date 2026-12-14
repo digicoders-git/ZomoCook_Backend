@@ -245,6 +245,10 @@ const getCustomers = async (req, res) => {
                 (t.user && relIds.includes(t.user.toString()))
             );
 
+            // Determine customer source: Web, App, or Admin
+            const jobSource = custJobs.find(j => j.source)?.source;
+            custObj.source = cust.source || jobSource || (cust.creatorModel === 'Admin' ? 'admin' : 'app');
+
             // Calculate Lead Type: Paid if they have any successful transaction or active package, else Unpaid
             custObj.leadType = (custTxns.length > 0 || custObj.activePackage) ? 'Paid' : 'Unpaid';
 
