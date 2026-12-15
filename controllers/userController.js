@@ -359,6 +359,14 @@ exports.verifyOtp = async (req, res) => {
         // Ensure Customer record exists if the role is Customer (so they appear in CustomerList)
         if (roleDoc.name.toLowerCase() === 'customer') {
             const Customer = require('../models/Customer');
+            const reqOrigin = String(req.headers?.origin || req.headers?.referer || '').toLowerCase();
+            const clientSource =
+                String(req.body?.source || req.headers?.['x-client-source'] || '').toLowerCase() === 'web' ||
+                reqOrigin.includes('zomocook.com') ||
+                reqOrigin.includes('vercel.app')
+                    ? 'web'
+                    : 'app';
+
             let customerDoc = await Customer.findOne({
                 $or: [
                     { createdBy: user._id },
@@ -375,12 +383,21 @@ exports.verifyOtp = async (req, res) => {
                     contactName: user.name || `User_${(formattedPhone || cleanedPhone).slice(-4)}`,
                     contactPhone: formattedPhone || cleanedPhone,
                     createdBy: user._id,
-                    creatorModel: 'User'
+                    creatorModel: 'User',
+                    source: clientSource
                 });
-            } else if (!customerDoc.createdBy) {
-                customerDoc.createdBy = user._id;
-                customerDoc.creatorModel = 'User';
-                await customerDoc.save();
+            } else {
+                let custChanged = false;
+                if (!customerDoc.createdBy) {
+                    customerDoc.createdBy = user._id;
+                    customerDoc.creatorModel = 'User';
+                    custChanged = true;
+                }
+                if (!customerDoc.source) {
+                    customerDoc.source = clientSource;
+                    custChanged = true;
+                }
+                if (custChanged) await customerDoc.save();
             }
 
             if (!isProfileComplete) {

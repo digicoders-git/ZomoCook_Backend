@@ -59,6 +59,10 @@ const customerSchema = new mongoose.Schema({
         type: String,
         enum: ['Admin', 'User']
     },
+    source: {
+        type: String,
+        enum: ['app', 'web', 'admin']
+    },
     leadManager: {
         type: String,
         trim: true,
