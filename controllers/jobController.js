@@ -1595,8 +1595,8 @@ const createCommercialWebJob = async (req, res) => {
         const city = req.body.city || 'Lucknow';
         const outletName = req.body.outletName || req.body.restaurantName || '';
         const familyMembers = req.body.familyMembers;
-        const message = req.body.message || '';
-        const staffList = req.body.staffRequirements || req.body.staffList || [];
+        const message = req.body.message || req.body.notes || '';
+        const staffList = req.body.staffRequirements || req.body.commercialStaffList || req.body.domesticStaffList || req.body.staffList || [];
         const selectedPlan = req.body.selectedPlan;
         const rawPricing = req.body.pricing || req.body.billingSummary || {};
         const pricing = {
@@ -1877,9 +1877,9 @@ const createCommercialWebJob = async (req, res) => {
             resolvedDateOfEvent = new Date(startDates[0]);
         }
 
-        // Resolve staff requirements
+        // Resolve staff requirements (ONLY for Daily Basis & Party Chef so Domestic/Commercial never show as Daily Basis)
         let resolvedStaffRequirements = undefined;
-        if (staffList && staffList.length > 0) {
+        if ((isDaily || isParty) && staffList && staffList.length > 0) {
             resolvedStaffRequirements = staffList.map(s => {
                 const days = Number(s.days || s.noOfDays || 1);
                 const sDate = s.startDate || (startDates[0] || '');
@@ -1929,6 +1929,23 @@ const createCommercialWebJob = async (req, res) => {
                 endTime: 'Completion'
             }];
         }
+
+        // Resolve commercialStaffList for regular commercial & domestic bookings
+        const resolvedCommercialStaffList = (!isDaily && !isParty && Array.isArray(staffList) && staffList.length > 0)
+            ? staffList.map(s => ({
+                serviceCategory: s.category || s.serviceCategory || (isDomestic ? 'Domestic Cook' : 'Commercial'),
+                staffCategory: s.category || s.staffCategory || '',
+                role: s.role || s.cookPreference || s.category || 'Cook',
+                salaryRange: s.salary || s.salaryRange || req.body.salaryRange || 'Negotiable',
+                salary: s.salary || s.salaryRange || '',
+                count: Number(s.count || s.noOfStaff || s.vacancies || 1) || 1,
+                noOfStaff: Number(s.count || s.noOfStaff || s.vacancies || 1) || 1,
+                vacancies: Number(s.count || s.noOfStaff || s.vacancies || 1) || 1,
+                facilities: s.accommodation || req.body.accommodation || '',
+                joiningType: s.joiningTimeline || req.body.joiningType || '',
+                allowedLeave: s.allowedLeave || req.body.allowedLeave || ''
+            }))
+            : [];
 
         // 3. Create Jobs: Exactly ONE job containing all staff requirements
         const items = [(staffList && staffList.length > 0) ? staffList[0] : {
@@ -2033,10 +2050,11 @@ const createCommercialWebJob = async (req, res) => {
                 jobType: isParty ? 'Party Event' : (targetCategory === 'daily' ? 'Daily Pay' : 'Full Time'),
                 jobPosition: isParty ? 'Chef for Party' : (item.category || item.role || 'Chef'),
                 salaryRange: salaryRangeValue,
-                packageOrGuestOrVacancy: isParty ? `${computedGuests || 30} Guests` : `${item.count || 1} Staff`,
+                packageOrGuestOrVacancy: isParty ? `${computedGuests || 30} Guests` : `${staffList.reduce((sum, s) => sum + (Number(s.count || s.noOfStaff || s.vacancies || 1) || 1), 0) || item.count || 1} Staff`,
                 event: req.body.occasion || req.body.event || (isParty ? 'Party / Event' : undefined),
                 noOfGuests: (computedGuests > 0 ? String(computedGuests) : (req.body.noOfGuests ? String(req.body.noOfGuests) : undefined)),
                 staffRequirements: resolvedStaffRequirements,
+                commercialStaffList: resolvedCommercialStaffList,
                 eventDays: (req.body.eventDates && req.body.eventDates.length > 0) ? req.body.eventDates : (partyRequirement?.dates || rawDates),
                 partyRequirement: partyRequirement || undefined,
                 addOns: rawAddons,
