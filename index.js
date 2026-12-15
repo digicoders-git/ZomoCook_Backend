@@ -28,6 +28,8 @@ app.use(cors({
       'https://admin.zomocook.in',
       'https://zomocook.in',
       'https://www.zomocook.in',
+      'https://zomocook.com',
+      'https://www.zomocook.com',
       'https://zomo-cook-admin-panel.vercel.app',
       'http://localhost:5173',        // Vite dev server
       'http://localhost:3000',        // React dev server
@@ -139,6 +141,7 @@ app.use('/api/reviews', require('./routes/reviewRoutes'));
 app.use('/api/menu-items', require('./routes/menuItemRoutes'));
 app.use('/api/web-pages', require('./routes/webPageRoutes'));
 app.use('/api/projects', require('./routes/projectRoutes'));
+app.use('/api/popups', require('./routes/popupRoutes'));
 app.get('/', (req, res) => {
   res.send('ZomoCook API is running...');
 });
