@@ -175,23 +175,26 @@ const getCustomers = async (req, res) => {
                     { customer: { $in: allRelatedIds } },
                     { createdBy: { $in: userCreatorIds } }
                 ]
-            }).sort({ createdAt: -1 }),
-            Transaction.find({
-                $or: [
-                    { customer: { $in: allRelatedIds } },
-                    { user: { $in: [...linkedUserIds, ...userCreatorIds] } }
-                ],
-                status: 'success'
             }).sort({ createdAt: -1 })
         ]);
 
         const allJobIds = allJobs.map(j => j._id);
-        const allApps = await Application.find({
-            $or: [
-                { job: { $in: allJobIds } },
-                { customer: { $in: allRelatedIds } }
-            ]
-        }).sort({ updatedAt: -1 });
+        const [allTransactions, allApps] = await Promise.all([
+            Transaction.find({
+                $or: [
+                    { customer: { $in: allRelatedIds } },
+                    { user: { $in: [...linkedUserIds, ...userCreatorIds] } },
+                    ...(allJobIds.length > 0 ? [{ relatedJob: { $in: allJobIds } }] : [])
+                ],
+                status: 'success'
+            }).sort({ createdAt: -1 }),
+            Application.find({
+                $or: [
+                    { job: { $in: allJobIds } },
+                    { customer: { $in: allRelatedIds } }
+                ]
+            }).sort({ updatedAt: -1 })
+        ]);
 
         const customersWithPackages = customers.map(cust => {
             const custObj = cust.toObject();
@@ -249,8 +252,9 @@ const getCustomers = async (req, res) => {
             const jobSource = custJobs.find(j => j.source)?.source;
             custObj.source = cust.source || jobSource || (cust.creatorModel === 'Admin' ? 'admin' : 'app');
 
-            // Calculate Lead Type: Paid if they have any successful transaction or active package, else Unpaid
-            custObj.leadType = (custTxns.length > 0 || custObj.activePackage) ? 'Paid' : 'Unpaid';
+            // Calculate Lead Type: Paid if they have any successful transaction, paid job, or active package, else Unpaid
+            const hasPaidJob = custJobs.some(j => String(j.paymentStatus || '').toLowerCase() === 'paid');
+            custObj.leadType = (custTxns.length > 0 || custObj.activePackage || hasPaidJob) ? 'Paid' : 'Unpaid';
 
             // Calculate Lead Status based on latest application / job progress
             let computedLeadStatus = 'New Lead';
