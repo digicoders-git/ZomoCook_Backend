@@ -2111,7 +2111,7 @@ const createCommercialWebJob = async (req, res) => {
                     order_meta: {
                         return_url: `${process.env.BASE_URL || 'https://api.zomocook.in'}/api/payments/verify?order_id={order_id}`
                     },
-                    order_note: `Web Commercial Hiring 25% Advance (Plan: ${selectedPlan?.name || 'Basic'})`
+                    order_note: `Web Quick Hiring (${Number(pricing.duePay || 0) > 0 ? '50% Advance' : 'Full Payment'} - Plan: ${selectedPlan?.name || 'Custom Package'})`
                 };
 
                 const cfRes = await fetch(`${getCashfreeBaseUrl()}/orders`, {
@@ -2134,7 +2134,9 @@ const createCommercialWebJob = async (req, res) => {
                         user: user._id,
                         customer: customer._id,
                         relatedJob: createdJobs[0]?._id,
-                        description: `Commercial Booking 25% Advance (Web)`
+                        description: Number(pricing.duePay || 0) > 0
+                            ? `Quick Hiring 50% Advance (Web)`
+                            : `Quick Hiring Full Payment (Web)`
                     });
                 }
             } catch (payErr) {
