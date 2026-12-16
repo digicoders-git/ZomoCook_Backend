@@ -2018,7 +2018,19 @@ const createCommercialWebJob = async (req, res) => {
                     }
                     if (remaining > 0) return `₹${remaining}`;
                 }
-                return item.salary ? `₹${item.salary}${targetCategory === 'daily' ? '' : '/month'}` : (targetCategory === 'daily' ? 'Fixed Charges / Day' : '₹20000 - ₹35000');
+                const rawSal = item.salary || item.salaryRange || req.body.salaryRange || '';
+                if (rawSal) {
+                    const strSal = String(rawSal).trim();
+                    if (strSal.startsWith('₹') || /^above/i.test(strSal)) {
+                        return strSal;
+                    }
+                    return `₹${strSal}${targetCategory === 'daily' || /\/month|\/day/i.test(strSal) ? '' : '/month'}`;
+                }
+                const prefStr = String(item.cookPreference || req.body.cookPreference || '').toLowerCase();
+                if (prefStr.includes('basic')) return '₹14,000 - ₹18,000/month';
+                if (prefStr.includes('standard')) return '₹18,000 - ₹25,000/month';
+                if (prefStr.includes('premium')) return 'Above ₹25,000/month';
+                return targetCategory === 'daily' ? 'Fixed Charges / Day' : '₹18,000 - ₹25,000/month';
             })();
 
             const isAdvancePaid = req.body.paymentStatus === 'paid' || req.body.paymentStatus === 'advance_paid';
