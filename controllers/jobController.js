@@ -58,11 +58,17 @@ const formatJobNotification = (job) => {
             const sal = payoutText || 'Best in Industry';
             message = `Daily Basis Cook ${cityText} • Charges: ${sal}. Tap to view & apply!`;
         }
+    } else if (String(job.jobCategory || '').toLowerCase() === 'home' || String(job.hiringPurpose || '').toLowerCase().includes('domestic')) {
+        title = 'New Home Cook Job!';
+        const firstStaff = Array.isArray(job.commercialStaffList) && job.commercialStaffList[0];
+        const role = firstStaff?.role || job.cookPreference || job.jobPosition || 'Domestic Cook';
+        const sal = firstStaff?.salaryRange || firstStaff?.salary || job.salaryRange || job.salary || 'Best in Industry';
+        message = `Home Cook ${cityText}: ${role} (${sal}). Apply now!`;
     } else if (job.commercialStaffList && job.commercialStaffList.length > 0) {
         title = 'New Restaurant / Hotel Job!';
         const rolesWithSal = job.commercialStaffList.map(s => {
             const r = s.role || 'Chef';
-            const sal = s.salaryRange || s.salary || '';
+            const sal = s.salaryRange || s.salary || job.salaryRange || '';
             return sal ? `${r} (${sal})` : r;
         });
         const summary = rolesWithSal.slice(0, 2).join(', ') + (rolesWithSal.length > 2 ? ` & ${rolesWithSal.length - 2} more` : '');
