@@ -15,6 +15,7 @@ const {
     resendJobNotification,
     completePayment,
     completeRemainingPayment,
+    sendPaymentReminder,
     createCommercialWebJob,
     assignStaffToJob,
     startJobWithOtp,
@@ -63,6 +64,7 @@ router.patch('/:id/status-string', protect, updateJobStatus);
 router.post('/:id/resend-notification', protect, resendJobNotification);
 router.post('/:id/complete-payment', protect, completePayment);
 router.post('/:id/pay-remaining', protect, completeRemainingPayment);
+router.post('/:id/send-payment-reminder', protect, sendPaymentReminder);
 
 // ─── OTP-Based Job Lifecycle Routes ────────────────────────────────────────
 router.post('/:id/assign-staff', protect, assignStaffToJob);

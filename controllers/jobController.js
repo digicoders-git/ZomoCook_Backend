@@ -2742,6 +2742,141 @@ const completeRemainingPayment = async (req, res) => {
     }
 };
 
+/**
+ * @desc    Send custom payment reminder notification (WhatsApp / Email / App Push)
+ * @route   POST /api/jobs/:id/send-payment-reminder
+ * @access  Private (Admin)
+ */
+const sendPaymentReminder = async (req, res) => {
+    try {
+        const job = await Job.findById(req.params.id).populate('customer').catch(() => null);
+        const {
+            customerName = 'Customer',
+            phone = '',
+            email = '',
+            totalAmount = '',
+            advanceAmount = '',
+            remainingAmount = '',
+            paymentLink = '',
+            message = '',
+            sendWhatsApp = true,
+            sendEmail = false,
+            sendPush = true,
+        } = req.body || {};
+
+        const results = {
+            whatsapp: { attempted: false, success: false, detail: '' },
+            email: { attempted: false, success: false, detail: '' },
+            push: { attempted: false, success: false, detail: '' },
+        };
+
+        const cleanedPhone = String(phone || job?.customer?.contactPhone || job?.contactPhone || '')
+            .replace(/\D/g, '')
+            .slice(-10);
+
+        // 1. WhatsApp via Omixo
+        if (sendWhatsApp && cleanedPhone.length === 10 && message) {
+            results.whatsapp.attempted = true;
+            try {
+                const omixoKey = process.env.OMIXO_API_KEY || 'cpaas_Z9cv73liQZ4CMrvRV8b0C8ZyxNkT1d8hPhTGF5aG7q6U9mr5';
+                const omixoUrl = process.env.OMIXO_API_URL || 'https://api.omixo.ai/api/v1/messages/send';
+                const waRes = await fetch(omixoUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-API-Key': omixoKey,
+                    },
+                    body: JSON.stringify({
+                        to: `91${cleanedPhone}`,
+                        type: 'text',
+                        text: message,
+                    }),
+                });
+                const waData = await waRes.json().catch(() => ({}));
+                results.whatsapp.success = waRes.ok;
+                results.whatsapp.detail = waData.message || (waRes.ok ? 'Sent via Omixo' : `Status ${waRes.status}`);
+            } catch (waErr) {
+                results.whatsapp.detail = waErr.message;
+            }
+        }
+
+        // 2. Email via SMTP if email provided
+        const targetEmail = String(email || job?.customer?.email || job?.contactEmail || '').trim();
+        if (sendEmail && targetEmail && targetEmail.includes('@') && !targetEmail.endsWith('@zomocook.in')) {
+            results.email.attempted = true;
+            try {
+                const nodemailer = require('nodemailer');
+                const transporter = nodemailer.createTransport({
+                    host: process.env.SMTP_HOST || 'smtp.hostinger.com',
+                    port: Number(process.env.SMTP_PORT) || 465,
+                    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : true,
+                    auth: {
+                        user: process.env.SMTP_USER || 'support@zomocook.com',
+                        pass: process.env.SMTP_PASS || 'Support147@#',
+                    },
+                });
+                const bannerUrl = 'https://www.zomocook.com/images/chef-selected-banner.jpg';
+                await transporter.sendMail({
+                    from: `"ZomoCook" <${process.env.SMTP_USER || 'support@zomocook.com'}>`,
+                    to: targetEmail,
+                    subject: `Congratulations ${customerName}! Complete Your Remaining Payment | Zomocook`,
+                    html: `
+                      <div style="font-family:Arial,sans-serif;background:#f4f7fb;padding:20px">
+                        <div style="max-width:600px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0">
+                          <img src="${bannerUrl}" alt="Congratulations - You Have Successfully Selected Your Chef" style="width:100%;display:block" />
+                          <div style="padding:24px;color:#1e293b;font-size:14px;line-height:1.65">
+                            <h2 style="margin:0 0 10px;color:#0f172a">🎉 Congratulations, ${customerName}!</h2>
+                            <p>You have successfully selected your chef through Zomocook! Kindly complete your remaining payment to activate your account and service package.</p>
+                            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin:16px 0">
+                              <div><strong>Total Amount:</strong> ${totalAmount || 'N/A'}</div>
+                              <div><strong>Advance Paid:</strong> ${advanceAmount || 'N/A'}</div>
+                              <div style="color:#059669"><strong>Remaining Amount:</strong> ${remainingAmount || 'N/A'}</div>
+                            </div>
+                            ${paymentLink ? `<p style="text-align:center;margin:20px 0"><a href="${paymentLink}" style="display:inline-block;background:#059669;color:#fff;padding:12px 26px;border-radius:8px;text-decoration:none;font-weight:bold">💳 Pay Now</a></p>` : ''}
+                            <p style="margin-top:16px">✅ Account Activation<br/>✅ Service Package Activation<br/>✅ Package Benefits &amp; Replacement Support</p>
+                            <p style="color:#64748b;font-size:12px;margin-top:18px">Thank you for trusting Zomocook! ❤️<br/>Team Zomocook — Your Trusted Hiring Partner</p>
+                          </div>
+                        </div>
+                      </div>
+                    `,
+                });
+                results.email.success = true;
+                results.email.detail = `Sent to ${targetEmail}`;
+            } catch (mailErr) {
+                results.email.detail = mailErr.message;
+            }
+        }
+
+        // 3. In-app Notification
+        if (sendPush && job?.createdBy) {
+            results.push.attempted = true;
+            try {
+                const Notification = require('../models/Notification');
+                await Notification.create({
+                    user: job.createdBy,
+                    title: `Congratulations, ${customerName}!`,
+                    message: `Complete your remaining payment (${remainingAmount}) to activate your Zomocook service package.`,
+                    type: 'payment_reminder',
+                    relatedId: job._id,
+                });
+                results.push.success = true;
+                results.push.detail = 'App notification created';
+            } catch (pushErr) {
+                results.push.detail = pushErr.message;
+            }
+        }
+
+        res.status(200).json({
+            success: true,
+            message: 'Payment reminder processed',
+            results,
+        });
+    } catch (error) {
+        console.error('sendPaymentReminder error:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 module.exports = {
     ...oldExports,
     formatJobNotification,
@@ -2750,6 +2885,7 @@ module.exports = {
     resendJobNotification,
     completePayment,
     completeRemainingPayment,
+    sendPaymentReminder,
     createCommercialWebJob,
     assignStaffToJob,
     startJobWithOtp,
