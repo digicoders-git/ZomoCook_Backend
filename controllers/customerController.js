@@ -161,7 +161,7 @@ const getCustomers = async (req, res) => {
         const allRelatedIds = [...new Set([...customerIds, ...linkedUserIds, ...userCreatorIds])];
 
         const now = new Date();
-        const [activeSubs, allJobs, allTransactions] = await Promise.all([
+        const [activeSubs, allJobs] = await Promise.all([
             SubscriptionHistory.find({
                 $or: [
                     { customer: { $in: allRelatedIds } },
